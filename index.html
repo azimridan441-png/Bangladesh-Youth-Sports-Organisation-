@@ -1,0 +1,2376 @@
+import React, { useState, useEffect, useMemo, Component } from 'react';
+import {
+  Shield, Users, UserPlus, MapPin, Phone, Mail, Search, CheckCircle2,
+  XCircle, Trash2, Edit3, Lock, LogOut, Menu, X, Check, Award,
+  ArrowRight, Save, Calendar, Clock, Trophy, Camera, Plus, Upload,
+  ChevronRight, Star, UserCheck, Eye, Swords, Sparkles, Globe, Terminal,
+  AlertTriangle, RefreshCw, Info
+} from 'lucide-react';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged
+} from 'firebase/auth';
+import {
+  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
+  onSnapshot, addDoc
+} from 'firebase/firestore';
+
+// ============================================================================
+// FIREBASE SETUP (Safe initialization with fallback for local preview)
+// ============================================================================
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'byso-italy-app';
+let firebaseApp = null;
+let auth = null;
+let db = null;
+let firebaseReady = false;
+
+try {
+  if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+    const config = JSON.parse(__firebase_config);
+    firebaseApp = getApps().length ? getApps()[0] : initializeApp(config);
+    auth = getAuth(firebaseApp);
+    db = getFirestore(firebaseApp);
+    firebaseReady = true;
+  }
+} catch (err) {
+  console.warn('Firebase config not detected; running in local session mode.', err);
+}
+
+// ============================================================================
+// BRAND & LOCATION CONSTANTS
+// ============================================================================
+const BRAND = {
+  name: 'Bangladesh Youth Sports Organisation',
+  shortName: 'BYSO',
+  tagline: 'Building Champions. Uniting Youth.',
+  region: 'Italy • Bolzano Hub',
+  navy: '#101B31',
+  gold: '#E4B85C',
+};
+
+const ITALY_CITIES = [
+  'Bolzano',
+  'Trento',
+  'Vicenza',
+  'Verona',
+  'Merano',
+  'Bressanone',
+  'Rovereto',
+  'Other',
+];
+
+const CREST_PRESETS = [
+  { id: 'shield-gold', label: 'Royal Shield', color: '#E4B85C', bg: '#101B31' },
+  { id: 'eagle-blue', label: 'Alpine Strike', color: '#38BDF8', bg: '#0F172A' },
+  { id: 'tiger-emerald', label: 'Bengal United', color: '#34D399', bg: '#064E3B' },
+  { id: 'crown-crimson', label: 'Dolomite FC', color: '#F87171', bg: '#450A0A' },
+];
+
+// ============================================================================
+// DEMO SEED DATA (Clearly labeled subtly as demo data)
+// ============================================================================
+const DEMO_PLAYERS = [
+  {
+    id: 'demo-p1',
+    playerId: 'BYSO-2026-0001',
+    fullName: 'Tanvir Ahmed',
+    dob: '2004-05-14',
+    contact: '+39 340 123 4567',
+    city: 'Bolzano',
+    status: 'Approved',
+    photoUrl: '',
+    createdAt: '2026-11-10',
+    isDemo: true,
+  },
+  {
+    id: 'demo-p2',
+    playerId: 'BYSO-2026-0002',
+    fullName: 'Mehedi Hasan',
+    dob: '2005-09-22',
+    contact: '+39 345 234 5678',
+    city: 'Bolzano',
+    status: 'Approved',
+    photoUrl: '',
+    createdAt: '2026-11-12',
+    isDemo: true,
+  },
+  {
+    id: 'demo-p3',
+    playerId: 'BYSO-2026-0003',
+    fullName: 'Farhan Kabir',
+    dob: '2006-02-08',
+    contact: '+39 347 345 6789',
+    city: 'Trento',
+    status: 'Approved',
+    photoUrl: '',
+    createdAt: '2026-11-15',
+    isDemo: true,
+  },
+  {
+    id: 'demo-p4',
+    playerId: 'BYSO-2026-0004',
+    fullName: 'Sadia Afrin',
+    dob: '2005-12-01',
+    contact: '+39 348 456 7890',
+    city: 'Vicenza',
+    status: 'Approved',
+    photoUrl: '',
+    createdAt: '2026-11-18',
+    isDemo: true,
+  },
+  {
+    id: 'demo-p5',
+    playerId: 'BYSO-2026-0005',
+    fullName: 'Nafis Iqbal',
+    dob: '2007-03-19',
+    contact: '+39 349 567 8901',
+    city: 'Verona',
+    status: 'Approved',
+    photoUrl: '',
+    createdAt: '2026-11-22',
+    isDemo: true,
+  },
+  {
+    id: 'demo-p6',
+    playerId: 'BYSO-2026-0006',
+    fullName: 'Arifur Rahman',
+    dob: '2004-11-04',
+    contact: '+39 342 111 2233',
+    city: 'Bolzano',
+    status: 'Approved',
+    photoUrl: '',
+    createdAt: '2026-11-28',
+    isDemo: true,
+  },
+  {
+    id: 'demo-p7',
+    playerId: 'BYSO-2026-0007',
+    fullName: 'Rashedul Islam',
+    dob: '2006-07-11',
+    contact: '+39 342 678 9012',
+    city: 'Merano',
+    status: 'Pending',
+    photoUrl: '',
+    createdAt: '2026-12-10',
+    isDemo: true,
+  },
+];
+
+const DEMO_TEAMS = [
+  {
+    id: 'demo-t1',
+    name: 'Bolzano Bengal FC',
+    city: 'Bolzano',
+    ownerId: 'demo-p1',
+    ownerName: 'Tanvir Ahmed',
+    logoUrl: '',
+    crestPreset: 'shield-gold',
+    memberIds: ['demo-p1', 'demo-p2', 'demo-p6'],
+    joinRequests: [],
+    status: 'Approved',
+    createdAt: '2026-11-20',
+    isDemo: true,
+  },
+  {
+    id: 'demo-t2',
+    name: 'Trento Tigers SC',
+    city: 'Trento',
+    ownerId: 'demo-p3',
+    ownerName: 'Farhan Kabir',
+    logoUrl: '',
+    crestPreset: 'tiger-emerald',
+    memberIds: ['demo-p3'],
+    joinRequests: [],
+    status: 'Approved',
+    createdAt: '2026-11-25',
+    isDemo: true,
+  },
+  {
+    id: 'demo-t3',
+    name: 'Vicenza Strikers',
+    city: 'Vicenza',
+    ownerId: 'demo-p4',
+    ownerName: 'Sadia Afrin',
+    logoUrl: '',
+    crestPreset: 'eagle-blue',
+    memberIds: ['demo-p4'],
+    joinRequests: [],
+    status: 'Approved',
+    createdAt: '2026-12-01',
+    isDemo: true,
+  },
+  {
+    id: 'demo-t4',
+    name: 'Verona United',
+    city: 'Verona',
+    ownerId: 'demo-p5',
+    ownerName: 'Nafis Iqbal',
+    logoUrl: '',
+    crestPreset: 'crown-crimson',
+    memberIds: ['demo-p5'],
+    joinRequests: [],
+    status: 'Approved',
+    createdAt: '2026-12-05',
+    isDemo: true,
+  },
+];
+
+const DEMO_MATCHES = [
+  {
+    id: 'demo-m1',
+    teamAId: 'demo-t1',
+    teamBId: 'demo-t2',
+    date: '2026-12-27',
+    time: '15:30',
+    venue: 'Campo Sportivo Druso, Bolzano',
+    status: 'Upcoming',
+    scoreA: '',
+    scoreB: '',
+    isDemo: true,
+  },
+  {
+    id: 'demo-m2',
+    teamAId: 'demo-t3',
+    teamBId: 'demo-t4',
+    date: '2027-01-03',
+    time: '16:00',
+    venue: 'Centro Sportivo Palladio, Vicenza',
+    status: 'Upcoming',
+    scoreA: '',
+    scoreB: '',
+    isDemo: true,
+  },
+  {
+    id: 'demo-m3',
+    teamAId: 'demo-t1',
+    teamBId: 'demo-t4',
+    date: '2026-12-12',
+    time: '14:00',
+    venue: 'Campo Righi, Bolzano',
+    status: 'Completed',
+    scoreA: '3',
+    scoreB: '1',
+    isDemo: true,
+  },
+];
+
+// ============================================================================
+// SVG LOGOS & IMAGE COMPRESSION HELPER
+// ============================================================================
+const BysoCrest = ({ className = 'w-10 h-11' }) => (
+  <svg viewBox="0 0 100 112" className={className} fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="BYSO Logo">
+    <path d="M50 4L92 18V54C92 78.5 74.2 98.4 50 108C25.8 98.4 8 78.5 8 54V18L50 4Z" fill="#101B31" stroke="#E4B85C" strokeWidth="4.5" />
+    <path d="M50 13L83 24.5V53C83 72.5 69 88.5 50 97C31 88.5 17 72.5 17 53V24.5L50 13Z" fill="#1A2B4C" stroke="#E4B85C" strokeWidth="1.5" strokeOpacity="0.5" />
+    <path d="M50 26L53 33L60.5 33.6L54.8 38.5L56.5 46L50 42L43.5 46L45.2 38.5L39.5 33.6L47 33L50 26Z" fill="#E4B85C" />
+    <path d="M29 61C36 53 64 53 71 61" stroke="#E4B85C" strokeWidth="3" strokeLinecap="round" />
+    <text x="50" y="84" textAnchor="middle" fill="#E4B85C" fontSize="15" fontWeight="900" fontFamily="system-ui, sans-serif" letterSpacing="2">BYSO</text>
+  </svg>
+);
+
+const TeamLogo = ({ team, size = 'md' }) => {
+  const dims = {
+    sm: 'w-9 h-9 text-xs',
+    md: 'w-14 h-14 text-sm',
+    lg: 'w-20 h-20 text-lg',
+    xl: 'w-24 h-24 text-xl',
+  }[size] || 'w-14 h-14 text-sm';
+
+  if (team?.logoUrl) {
+    return (
+      <img
+        src={team.logoUrl}
+        alt={team.name || 'Team logo'}
+        className={`${dims} rounded-2xl object-cover border-2 border-[#E4B85C] shadow-md bg-[#101B31] shrink-0`}
+      />
+    );
+  }
+  const preset = CREST_PRESETS.find((c) => c.id === team?.crestPreset) || CREST_PRESETS[0];
+  const initials = (team?.name || 'FC')
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <div
+      className={`${dims} rounded-2xl flex items-center justify-center font-black border-2 shadow-md shrink-0`}
+      style={{ backgroundColor: preset.bg, borderColor: preset.color, color: preset.color }}
+    >
+      {initials}
+    </div>
+  );
+};
+
+const PlayerAvatar = ({ player, size = 'md', ring = true }) => {
+  const dims = {
+    xs: 'w-7 h-7 text-[10px]',
+    sm: 'w-10 h-10 text-xs',
+    md: 'w-14 h-14 text-base',
+    lg: 'w-24 h-24 text-2xl',
+  }[size] || 'w-14 h-14 text-base';
+
+  const initials = (player?.fullName || '?')
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  if (player?.photoUrl) {
+    return (
+      <img
+        src={player.photoUrl}
+        alt={player.fullName}
+        className={`${dims} rounded-full object-cover ${ring ? 'border-2 border-[#E4B85C]' : ''} bg-[#101B31] shrink-0 shadow`}
+      />
+    );
+  }
+  return (
+    <div
+      className={`${dims} rounded-full bg-gradient-to-br from-[#1B2D52] to-[#101B31] text-[#E4B85C] font-black flex items-center justify-center ${ring ? 'border-2 border-[#E4B85C]/70' : ''} shrink-0 shadow`}
+    >
+      {initials}
+    </div>
+  );
+};
+
+// Compress uploaded image to a compact JPEG data URL for Firestore storage
+const compressImageFile = (file, maxSize = 360, quality = 0.72) =>
+  new Promise((resolve, reject) => {
+    if (!file || !file.type?.startsWith('image/')) {
+      reject(new Error('Please select a valid image file (PNG, JPG, or WEBP).'));
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      reject(new Error('Image file must be smaller than 6MB.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image format.'));
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          let { width, height } = img;
+          if (width > height && width > maxSize) {
+            height = Math.round((height * maxSize) / width);
+            width = maxSize;
+          } else if (height > maxSize) {
+            width = Math.round((width * maxSize) / height);
+            height = maxSize;
+          }
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas context unavailable.'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+const generatePlayerId = (players) => {
+  const nums = players.map((p) => {
+    const parts = (p.playerId || '').split('-');
+    return parseInt(parts[2], 10) || 0;
+  });
+  const next = (nums.length ? Math.max(...nums) : 0) + 1;
+  return `BYSO-2026-${String(next).padStart(4, '0')}`;
+};
+
+const getBirthYear = (dob) => {
+  if (!dob) return '—';
+  const year = new Date(dob).getFullYear();
+  return Number.isNaN(year) ? '—' : year;
+};
+
+// Strip private fields before any public rendering
+const toPublicPlayer = (p) => {
+  if (!p) return null;
+  return {
+    id: p.id,
+    playerId: p.playerId,
+    fullName: p.fullName,
+    birthYear: getBirthYear(p.dob),
+    city: p.city,
+    photoUrl: p.photoUrl || '',
+    status: p.status,
+    createdAt: p.createdAt,
+    isDemo: Boolean(p.isDemo),
+  };
+};
+
+// ============================================================================
+// ERROR BOUNDARY & SEO / CLOUD RUN ASSETS
+// ============================================================================
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Unexpected rendering error.' };
+  }
+  componentDidCatch(error, info) {
+    console.error('BYSO ErrorBoundary caught:', error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#101B31] text-white flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#152442] border border-[#E4B85C]/40 rounded-3xl p-6 text-center space-y-4">
+            <AlertTriangle className="w-10 h-10 text-[#E4B85C] mx-auto" />
+            <h2 className="text-xl font-black">Something went wrong</h2>
+            <p className="text-xs text-slate-300">{this.state.message}</p>
+            <button
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="px-5 py-2.5 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-xs cursor-pointer inline-flex items-center gap-2"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Reload View
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const SEO_AND_DEPLOY_DOCS = {
+  meta: `<title>BYSO Italy | Bangladesh Youth Sports Organisation — Bolzano</title>
+<meta name="description" content="Bangladesh Youth Sports Organisation (BYSO) in Italy. Building Champions. Uniting Youth. Player registration, eFootball-style teams, and VS match schedules across Bolzano, Trento, Vicenza, and Verona." />
+<meta name="robots" content="index, follow" />
+<meta property="og:title" content="BYSO Italy — Building Champions. Uniting Youth." />
+<meta property="og:description" content="Youth sports community and tournament hub based in Bolzano, Northern Italy." />
+<meta property="og:type" content="website" />`,
+  robotsTxt: `User-agent: *
+Allow: /
+Disallow: /admin
+
+Sitemap: https://byso-italy.org/sitemap.xml`,
+  sitemapXml: `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://byso-italy.org/</loc><priority>1.0</priority></url>
+  <url><loc>https://byso-italy.org/players</loc><priority>0.8</priority></url>
+  <url><loc>https://byso-italy.org/teams</loc><priority>0.8</priority></url>
+  <url><loc>https://byso-italy.org/matches</loc><priority>0.8</priority></url>
+  <url><loc>https://byso-italy.org/register</loc><priority>0.9</priority></url>
+  <url><loc>https://byso-italy.org/contact</loc><priority>0.6</priority></url>
+</urlset>`,
+  dockerfile: `FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 8080
+CMD ["sh", "-c", "sed -i 's/80;/8080;/' /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]`,
+  gcloudCmd: `gcloud config set project YOUR_GCP_PROJECT_ID
+gcloud run deploy byso-italy \\
+  --source . \\
+  --region europe-west1 \\
+  --allow-unauthenticated \\
+  --port 8080`,
+};
+
+// ============================================================================
+// MAIN APPLICATION
+// ============================================================================
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(!firebaseReady);
+  const [dbError, setDbError] = useState('');
+  const [players, setPlayers] = useState(DEMO_PLAYERS);
+  const [teams, setTeams] = useState(DEMO_TEAMS);
+  const [matches, setMatches] = useState(DEMO_MATCHES);
+
+  const [page, setPage] = useState('home'); // home | players | teams | matches | register | contact | admin
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [isAdminAuth, setIsAdminAuth] = useState(false);
+
+  // Modals
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [selectedTeam, setSelectedTeam] = useState(null);
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const [showCreateTeam, setShowCreateTeam] = useState(false);
+  const [showLaunchModal, setShowLaunchModal] = useState(false);
+  const [launchTab, setLaunchTab] = useState('cloudrun');
+
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3400);
+  };
+
+  // Sync document title & meta description dynamically
+  useEffect(() => {
+    const titles = {
+      home: 'BYSO Italy | Bangladesh Youth Sports Organisation — Bolzano',
+      players: 'Approved Players Directory | BYSO Italy',
+      teams: 'Team Selection & Clubs | BYSO Italy',
+      matches: 'Match Schedule & Results | BYSO Italy',
+      register: 'Player Registration | BYSO Italy',
+      contact: 'Contact Us — Bolzano Hub | BYSO Italy',
+      admin: 'Admin Dashboard | BYSO Italy',
+    };
+    document.title = titles[page] || titles.home;
+    let metaDesc = document.querySelector('meta[name="description"]');
+    if (!metaDesc) {
+      metaDesc = document.createElement('meta');
+      metaDesc.setAttribute('name', 'description');
+      document.head.appendChild(metaDesc);
+    }
+    metaDesc.setAttribute(
+      'content',
+      'Bangladesh Youth Sports Organisation (BYSO) in Italy. Building Champions. Uniting Youth. Player registration, eFootball-style teams, and VS matches across Bolzano and Northern Italy.'
+    );
+  }, [page]);
+
+  // 1) Firebase Auth FIRST
+  useEffect(() => {
+    if (!firebaseReady || !auth) {
+      setAuthReady(true);
+      return;
+    }
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error('Auth error:', err);
+        setDbError('Authentication notice: running in local fallback mode.');
+      } finally {
+        setAuthReady(true);
+      }
+    };
+    initAuth();
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  // 2) Firestore Real-Time Sync (RULE 1 & RULE 2 compliant)
+  useEffect(() => {
+    if (!firebaseReady || !db || !user) return;
+
+    const pCol = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+    const tCol = collection(db, 'artifacts', appId, 'public', 'data', 'teams');
+    const mCol = collection(db, 'artifacts', appId, 'public', 'data', 'matches');
+
+    const onListenerError = (label) => (err) => {
+      console.error(`${label} listener error:`, err);
+      setDbError(`Database sync issue on ${label}. Showing latest available records.`);
+    };
+
+    const unsubP = onSnapshot(
+      pCol,
+      (snap) => {
+        setDbError('');
+        if (snap.empty) {
+          DEMO_PLAYERS.forEach((p) => setDoc(doc(pCol, p.id), p).catch(() => {}));
+        } else {
+          setPlayers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        }
+      },
+      onListenerError('players')
+    );
+
+    const unsubT = onSnapshot(
+      tCol,
+      (snap) => {
+        setDbError('');
+        if (snap.empty) {
+          DEMO_TEAMS.forEach((t) => setDoc(doc(tCol, t.id), t).catch(() => {}));
+        } else {
+          setTeams(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        }
+      },
+      onListenerError('teams')
+    );
+
+    const unsubM = onSnapshot(
+      mCol,
+      (snap) => {
+        setDbError('');
+        if (snap.empty) {
+          DEMO_MATCHES.forEach((m) => setDoc(doc(mCol, m.id), m).catch(() => {}));
+        } else {
+          setMatches(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        }
+      },
+      onListenerError('matches')
+    );
+
+    return () => {
+      unsubP();
+      unsubT();
+      unsubM();
+    };
+  }, [user]);
+
+  // CRUD Helpers with try/catch error handling
+  const savePlayer = async (player) => {
+    setPlayers((prev) => [player, ...prev.filter((x) => x.id !== player.id)]);
+    if (firebaseReady && db && user) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'players', player.id), player);
+      } catch (err) {
+        console.error('savePlayer error:', err);
+        showToast('Saved locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const patchPlayer = async (id, data) => {
+    setPlayers((prev) => prev.map((p) => (p.id === id ? { ...p, ...data } : p)));
+    if (selectedPlayer?.id === id) setSelectedPlayer((prev) => ({ ...prev, ...data }));
+    if (firebaseReady && db && user) {
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'players', id), data);
+      } catch (err) {
+        console.error('patchPlayer error:', err);
+        showToast('Updated locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const removePlayer = async (id) => {
+    setPlayers((prev) => prev.filter((p) => p.id !== id));
+    if (selectedPlayer?.id === id) setSelectedPlayer(null);
+    if (firebaseReady && db && user) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'players', id));
+      } catch (err) {
+        console.error('removePlayer error:', err);
+        showToast('Removed locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const saveTeam = async (team) => {
+    setTeams((prev) => [team, ...prev.filter((x) => x.id !== team.id)]);
+    if (firebaseReady && db && user) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'teams', team.id), team);
+      } catch (err) {
+        console.error('saveTeam error:', err);
+        showToast('Team saved locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const patchTeam = async (id, data) => {
+    setTeams((prev) => prev.map((t) => (t.id === id ? { ...t, ...data } : t)));
+    if (selectedTeam?.id === id) setSelectedTeam((prev) => ({ ...prev, ...data }));
+    if (firebaseReady && db && user) {
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'teams', id), data);
+      } catch (err) {
+        console.error('patchTeam error:', err);
+        showToast('Team updated locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const removeTeam = async (id) => {
+    setTeams((prev) => prev.filter((t) => t.id !== id));
+    if (selectedTeam?.id === id) setSelectedTeam(null);
+    if (firebaseReady && db && user) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'teams', id));
+      } catch (err) {
+        console.error('removeTeam error:', err);
+        showToast('Team deleted locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const saveMatch = async (match) => {
+    setMatches((prev) => [match, ...prev.filter((x) => x.id !== match.id)]);
+    if (firebaseReady && db && user) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', match.id), match);
+      } catch (err) {
+        console.error('saveMatch error:', err);
+        showToast('Match saved locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const patchMatch = async (id, data) => {
+    setMatches((prev) => prev.map((m) => (m.id === id ? { ...m, ...data } : m)));
+    if (selectedMatch?.id === id) setSelectedMatch((prev) => ({ ...prev, ...data }));
+    if (firebaseReady && db && user) {
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', id), data);
+      } catch (err) {
+        console.error('patchMatch error:', err);
+        showToast('Match updated locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  const removeMatch = async (id) => {
+    setMatches((prev) => prev.filter((m) => m.id !== id));
+    if (selectedMatch?.id === id) setSelectedMatch(null);
+    if (firebaseReady && db && user) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matches', id));
+      } catch (err) {
+        console.error('removeMatch error:', err);
+        showToast('Match removed locally; database sync failed.', 'error');
+      }
+    }
+  };
+
+  // Public-safe approved players (no contact or exact DOB exposed publicly)
+  const approvedPlayers = useMemo(
+    () => players.filter((p) => p.status === 'Approved').map(toPublicPlayer),
+    [players]
+  );
+  const approvedTeams = useMemo(() => teams.filter((t) => t.status === 'Approved'), [teams]);
+  const getTeamById = (id) => teams.find((t) => t.id === id);
+  const getPublicPlayerById = (id) => approvedPlayers.find((p) => p.id === id);
+
+  const navigate = (target) => {
+    setPage(target);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navLinks = [
+    { id: 'home', label: 'Home' },
+    { id: 'players', label: 'Players' },
+    { id: 'teams', label: 'Teams' },
+    { id: 'matches', label: 'Matches' },
+    { id: 'register', label: 'Register' },
+    { id: 'contact', label: 'Contact' },
+    { id: 'admin', label: 'Admin' },
+  ];
+
+  const StatusBadge = ({ status }) => {
+    const map = {
+      Approved: 'bg-emerald-500/15 text-emerald-700 border-emerald-300',
+      Pending: 'bg-amber-500/15 text-amber-700 border-amber-300',
+      Rejected: 'bg-rose-500/15 text-rose-700 border-rose-300',
+      Upcoming: 'bg-sky-500/15 text-sky-700 border-sky-300',
+      Completed: 'bg-emerald-500/15 text-emerald-700 border-emerald-300',
+    };
+    return (
+      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${map[status] || map.Pending}`}>
+        {status}
+      </span>
+    );
+  };
+
+  // ============================================================================
+  // REUSABLE: eFootball-Style Match VS Card
+  // ============================================================================
+  const MatchCard = ({ match }) => {
+    const teamA = getTeamById(match.teamAId);
+    const teamB = getTeamById(match.teamBId);
+    if (!teamA || !teamB) return null;
+
+    return (
+      <div
+        onClick={() => setSelectedMatch(match)}
+        className="group relative bg-gradient-to-br from-[#101B31] via-[#152442] to-[#0D1628] text-white rounded-3xl p-5 border border-[#E4B85C]/30 hover:border-[#E4B85C] shadow-lg hover:shadow-2xl transition-all cursor-pointer overflow-hidden"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-[#E4B85C] flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5" /> {match.date} • {match.time}
+          </span>
+          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${match.status === 'Completed' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-[#E4B85C]/20 text-[#E4B85C] border border-[#E4B85C]/40'}`}>
+            {match.status}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-11 items-center gap-2 py-2">
+          <div className="col-span-4 flex flex-col items-center text-center gap-2">
+            <TeamLogo team={teamA} size="md" />
+            <div className="text-xs sm:text-sm font-black leading-tight group-hover:text-[#E4B85C] transition">{teamA.name}</div>
+          </div>
+          <div className="col-span-3 flex flex-col items-center justify-center">
+            {match.status === 'Completed' ? (
+              <div className="text-2xl sm:text-3xl font-black tracking-tight text-[#E4B85C]">
+                {match.scoreA !== '' && match.scoreB !== '' ? `${match.scoreA} - ${match.scoreB}` : 'FT'}
+              </div>
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-[#E4B85C] text-[#101B31] font-black text-sm flex items-center justify-center shadow-lg">
+                VS
+              </div>
+            )}
+          </div>
+          <div className="col-span-4 flex flex-col items-center text-center gap-2">
+            <TeamLogo team={teamB} size="md" />
+            <div className="text-xs sm:text-sm font-black leading-tight group-hover:text-[#E4B85C] transition">{teamB.name}</div>
+          </div>
+        </div>
+
+        <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
+          <span className="truncate flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#E4B85C]" /> {match.venue}</span>
+          <span className="text-[#E4B85C] font-bold flex items-center gap-1 shrink-0 ml-2">Details <ChevronRight className="w-3.5 h-3.5" /></span>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // VIEW: HOMEPAGE
+  // ============================================================================
+  const HomeView = () => (
+    <div>
+      {/* Hero with Stadium Pitch Lines & Dark Navy / Gold Theme */}
+      <section className="relative bg-[#101B31] text-white overflow-hidden">
+        <div
+          className="absolute inset-0 opacity-30"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 20% 25%, #E4B85C 0%, transparent 45%), radial-gradient(circle at 80% 75%, #2563EB 0%, transparent 50%)',
+          }}
+        />
+        <svg className="absolute inset-0 w-full h-full opacity-10 pointer-events-none" viewBox="0 0 1200 500" preserveAspectRatio="none">
+          <rect x="40" y="30" width="1120" height="440" rx="18" stroke="#E4B85C" strokeWidth="2" fill="none" />
+          <line x1="600" y1="30" x2="600" y2="470" stroke="#E4B85C" strokeWidth="2" />
+          <circle cx="600" cy="250" r="75" stroke="#E4B85C" strokeWidth="2" fill="none" />
+        </svg>
+
+        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 text-center">
+          <BysoCrest className="w-24 h-28 mx-auto mb-5 drop-shadow-2xl" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-[#E4B85C]/40 text-[#E4B85C] text-xs font-bold uppercase tracking-widest mb-4">
+            <MapPin className="w-3.5 h-3.5" /> Italy • Bolzano & Northern Italy
+          </div>
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight max-w-4xl mx-auto leading-tight">
+            {BRAND.name}
+          </h1>
+          <p className="text-lg sm:text-2xl text-[#E4B85C] font-semibold mt-3 tracking-wide">{BRAND.tagline}</p>
+          <p className="text-slate-300 max-w-2xl mx-auto mt-3 text-sm sm:text-base">
+            Create your team, showcase your squad, follow VS match fixtures, and unite Bangladeshi youth athletes across Bolzano, Trento, Vicenza, and Verona.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 mt-8">
+            <button onClick={() => navigate('register')} className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#E4B85C] hover:bg-[#d6a746] text-[#101B31] font-extrabold text-sm shadow-lg transition cursor-pointer">
+              <UserPlus className="w-5 h-5" /> Register as a Player
+            </button>
+            <button onClick={() => navigate('teams')} className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-sm transition cursor-pointer">
+              <Shield className="w-4 h-4 text-[#E4B85C]" /> Select Team
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Stats Strip */}
+      <section className="max-w-5xl mx-auto px-4 -mt-7 relative z-10">
+        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 grid grid-cols-3 divide-x divide-slate-200">
+          <div className="p-4 sm:p-6 text-center">
+            <div className="text-2xl sm:text-3xl font-black text-[#101B31]">{approvedPlayers.length}</div>
+            <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 mt-1">Approved Players</div>
+          </div>
+          <div className="p-4 sm:p-6 text-center">
+            <div className="text-2xl sm:text-3xl font-black text-[#101B31]">{approvedTeams.length}</div>
+            <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 mt-1">Active Teams</div>
+          </div>
+          <div className="p-4 sm:p-6 text-center">
+            <div className="text-2xl sm:text-3xl font-black text-[#C99B3B]">{matches.filter((m) => m.status === 'Upcoming').length}</div>
+            <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 mt-1">Upcoming Matches</div>
+          </div>
+        </div>
+      </section>
+
+      {/* About Us */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
+        <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 shadow-sm grid md:grid-cols-3 gap-6 items-center">
+          <div className="md:col-span-2 space-y-3">
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">About BYSO Italy</span>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#101B31]">Empowering Youth Through Fair Play & Community</h2>
+            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+              Headquartered in <strong>Bolzano</strong> with active players and squads across Trentino-Alto Adige and Veneto, BYSO organizes friendly matches, youth squads, and community sports gatherings for Bangladeshi youth in Italy.
+            </p>
+          </div>
+          <div className="bg-[#F4F6F9] rounded-2xl p-5 border border-slate-200 space-y-2 text-xs">
+            <div className="font-extrabold uppercase text-[#101B31]">Primary Cities</div>
+            <div className="flex flex-wrap gap-1.5">
+              {ITALY_CITIES.filter((c) => c !== 'Other').map((city) => (
+                <span key={city} className={`px-2.5 py-1 rounded-full font-bold ${city === 'Bolzano' ? 'bg-[#101B31] text-[#E4B85C]' : 'bg-white text-slate-700 border border-slate-200'}`}>
+                  {city}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Upcoming Matches */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Matchday</span>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#101B31]">Upcoming VS Fixtures</h2>
+          </div>
+          <button onClick={() => navigate('matches')} className="text-sm font-bold text-[#101B31] hover:text-[#C99B3B] flex items-center gap-1 cursor-pointer">
+            All Matches <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="grid md:grid-cols-2 gap-6">
+          {matches.slice(0, 2).map((m) => <MatchCard key={m.id} match={m} />)}
+        </div>
+      </section>
+
+      {/* Featured Teams */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Clubs</span>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#101B31]">Featured Teams</h2>
+          </div>
+          <button onClick={() => navigate('teams')} className="text-sm font-bold text-[#101B31] hover:text-[#C99B3B] flex items-center gap-1 cursor-pointer">
+            Team Selection <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {approvedTeams.slice(0, 4).map((t) => (
+            <div
+              key={t.id}
+              onClick={() => setSelectedTeam(t)}
+              className="bg-white rounded-3xl p-5 border border-slate-200 hover:border-[#E4B85C] shadow-sm hover:shadow-xl transition cursor-pointer flex flex-col items-center text-center"
+            >
+              <TeamLogo team={t} size="lg" />
+              <h3 className="font-black text-[#101B31] text-base mt-3">{t.name}</h3>
+              <div className="text-xs text-slate-500 mt-1 flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#C99B3B]" /> {t.city}</div>
+              <div className="text-[11px] font-bold text-[#101B31] bg-[#F4F6F9] px-3 py-1 rounded-full mt-3">
+                {t.memberIds?.length || 0} Players
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Featured Players */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Community</span>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#101B31]">Featured Players</h2>
+          </div>
+          <button onClick={() => navigate('players')} className="text-sm font-bold text-[#101B31] hover:text-[#C99B3B] flex items-center gap-1 cursor-pointer">
+            Full Directory <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {approvedPlayers.slice(0, 4).map((p) => (
+            <div
+              key={p.id}
+              onClick={() => setSelectedPlayer(p)}
+              className="bg-gradient-to-b from-[#101B31] to-[#1A2B4C] text-white rounded-3xl p-5 border border-[#E4B85C]/30 hover:border-[#E4B85C] shadow-md hover:shadow-xl transition cursor-pointer flex flex-col items-center text-center"
+            >
+              <PlayerAvatar player={p} size="lg" />
+              <div className="font-mono text-[10px] font-bold text-[#E4B85C] mt-3">{p.playerId}</div>
+              <h3 className="font-black text-base mt-0.5">{p.fullName}</h3>
+              <div className="text-xs text-slate-300 mt-1">{p.city} • Born {p.birthYear}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Contact Banner */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <div className="bg-[#101B31] text-white rounded-3xl p-8 flex flex-col md:flex-row items-center justify-between gap-6 border border-[#E4B85C]/30">
+          <div>
+            <h2 className="text-2xl font-black">BYSO Italy • Bolzano Hub</h2>
+            <p className="text-slate-300 text-sm mt-1">Email: info@byso-italy.org • Coordinator: +39 340 000 0000</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => navigate('contact')} className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs cursor-pointer">
+              Contact Hub
+            </button>
+            <button onClick={() => navigate('register')} className="px-6 py-3 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-xs cursor-pointer">
+              Join BYSO Now
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+
+  // ============================================================================
+  // VIEW: CONTACT PAGE
+  // ============================================================================
+  const ContactView = () => {
+    const [senderName, setSenderName] = useState('');
+    const [senderEmail, setSenderEmail] = useState('');
+    const [senderCity, setSenderCity] = useState('Bolzano');
+    const [message, setMessage] = useState('');
+    const [sent, setSent] = useState(false);
+
+    const handleSend = (e) => {
+      e.preventDefault();
+      if (!senderName.trim() || !message.trim()) {
+        showToast('Please enter your name and message.', 'error');
+        return;
+      }
+      setSent(true);
+      showToast('Message sent to BYSO Bolzano hub.');
+    };
+
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="text-center mb-8">
+          <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Get In Touch</span>
+          <h1 className="text-3xl font-black text-[#101B31]">Contact BYSO Italy</h1>
+          <p className="text-slate-500 text-sm mt-1">Questions about youth registration, team creation, or match schedules in Bolzano & Northern Italy.</p>
+        </div>
+
+        <div className="grid md:grid-cols-5 gap-6">
+          <div className="md:col-span-2 bg-[#101B31] text-white rounded-3xl p-6 border border-[#E4B85C]/30 space-y-4">
+            <h2 className="text-lg font-black text-[#E4B85C]">Regional Hub Details</h2>
+            <div className="space-y-3 text-xs text-slate-300">
+              <div className="flex items-start gap-2.5">
+                <MapPin className="w-4 h-4 text-[#E4B85C] shrink-0 mt-0.5" />
+                <div><strong className="text-white">Primary Hub:</strong> Bolzano, South Tyrol, Italy</div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Mail className="w-4 h-4 text-[#E4B85C] shrink-0 mt-0.5" />
+                <div><strong className="text-white">Email:</strong> info@byso-italy.org</div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Phone className="w-4 h-4 text-[#E4B85C] shrink-0 mt-0.5" />
+                <div><strong className="text-white">Phone:</strong> +39 340 000 0000</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="md:col-span-3 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+            {sent ? (
+              <div className="text-center py-8 space-y-3">
+                <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+                <h3 className="text-lg font-black text-[#101B31]">Message Received</h3>
+                <p className="text-xs text-slate-600">Thank you, {senderName}. Our Bolzano coordinators will follow up shortly.</p>
+                <button onClick={() => { setSent(false); setMessage(''); }} className="px-4 py-2 rounded-xl bg-[#101B31] text-[#E4B85C] text-xs font-bold cursor-pointer">
+                  Send Another Message
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSend} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Your Name *</label>
+                  <input type="text" required value={senderName} onChange={(e) => setSenderName(e.target.value)} placeholder="Full name" className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Email</label>
+                    <input type="email" value={senderEmail} onChange={(e) => setSenderEmail(e.target.value)} placeholder="you@example.com" className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">City</label>
+                    <select value={senderCity} onChange={(e) => setSenderCity(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                      {ITALY_CITIES.filter((c) => c !== 'Other').map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Message *</label>
+                  <textarea rows="4" required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="How can BYSO Italy help?" className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <button type="submit" className="w-full py-3 rounded-xl bg-[#101B31] text-[#E4B85C] font-extrabold text-sm cursor-pointer">
+                  Send Message
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // VIEW: PLAYER REGISTRATION (with Profile Photo Upload)
+  // ============================================================================
+  const RegisterView = () => {
+    const [fullName, setFullName] = useState('');
+    const [dob, setDob] = useState('');
+    const [contact, setContact] = useState('');
+    const [cityOption, setCityOption] = useState('Bolzano');
+    const [customCity, setCustomCity] = useState('');
+    const [photoUrl, setPhotoUrl] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const [submittedPlayer, setSubmittedPlayer] = useState(null);
+
+    const handlePhotoChange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const compressed = await compressImageFile(file);
+        setPhotoUrl(compressed);
+        showToast('Profile photo attached.');
+      } catch (err) {
+        showToast(err.message || 'Could not process image.', 'error');
+      }
+    };
+
+    const handleSubmit = async (e) => {
+      e.preventDefault();
+      const finalCity = cityOption === 'Other' ? customCity.trim() : cityOption;
+      if (!fullName.trim() || !dob || !contact.trim() || !finalCity) {
+        showToast('Please fill in all required fields.', 'error');
+        return;
+      }
+      if (contact.trim().replace(/\D/g, '').length < 6) {
+        showToast('Please enter a valid contact number.', 'error');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const newPlayer = {
+          id: `p_${Date.now()}`,
+          playerId: generatePlayerId(players),
+          fullName: fullName.trim(),
+          dob,
+          contact: contact.trim(),
+          city: finalCity,
+          photoUrl,
+          status: 'Pending',
+          createdAt: new Date().toISOString().slice(0, 10),
+          isDemo: false,
+        };
+
+        await savePlayer(newPlayer);
+        setSubmittedPlayer(toPublicPlayer(newPlayer));
+        showToast('Registration submitted successfully!');
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
+    if (submittedPlayer) {
+      return (
+        <div className="max-w-xl mx-auto px-4 py-14 text-center">
+          <div className="bg-white rounded-3xl p-8 shadow-lg border border-slate-200">
+            <div className="flex justify-center mb-4">
+              <PlayerAvatar player={submittedPlayer} size="lg" />
+            </div>
+            <h1 className="text-2xl font-black text-[#101B31]">Registration Successful!</h1>
+            <p className="text-slate-600 text-sm mt-2">
+              Welcome to BYSO Italy, <strong>{submittedPlayer.fullName}</strong>. Your profile is <strong>Pending</strong> admin approval.
+            </p>
+            <div className="bg-[#F4F6F9] border border-slate-200 rounded-2xl p-4 mt-5">
+              <div className="text-xs font-bold uppercase text-slate-500">Your Player ID</div>
+              <div className="font-mono text-xl font-black text-[#101B31] mt-1">{submittedPlayer.playerId}</div>
+            </div>
+            <div className="flex justify-center gap-3 mt-6">
+              <button onClick={() => navigate('players')} className="px-5 py-2.5 rounded-xl bg-[#101B31] text-[#E4B85C] font-bold text-sm cursor-pointer">View Players</button>
+              <button onClick={() => navigate('teams')} className="px-5 py-2.5 rounded-xl bg-[#E4B85C] text-[#101B31] font-bold text-sm cursor-pointer">Explore Teams</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="max-w-xl mx-auto px-4 py-12">
+        <div className="text-center mb-7">
+          <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Quick Registration</span>
+          <h1 className="text-3xl font-black text-[#101B31]">Register as a Player</h1>
+          <p className="text-slate-500 text-xs sm:text-sm mt-1">Contact numbers and full birth dates remain strictly private.</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200 space-y-5">
+          {/* Profile Photo Upload */}
+          <div className="flex flex-col items-center">
+            <div className="relative">
+              <PlayerAvatar player={{ fullName: fullName || '?', photoUrl }} size="lg" />
+              <label className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-[#E4B85C] text-[#101B31] flex items-center justify-center shadow-md cursor-pointer hover:bg-[#d6a746]">
+                <Camera className="w-4 h-4" />
+                <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+              </label>
+            </div>
+            <span className="text-xs text-slate-500 mt-2">Upload Profile Photo (Optional)</span>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Full Name *</label>
+            <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Tanvir Ahmed" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#E4B85C] focus:outline-none" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Date of Birth *</label>
+            <input type="date" required value={dob} onChange={(e) => setDob(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#E4B85C] focus:outline-none" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Contact Number * <span className="text-slate-400 font-normal normal-case">(Private)</span></label>
+            <input type="tel" required value={contact} onChange={(e) => setContact(e.target.value)} placeholder="+39 340 123 4567" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#E4B85C] focus:outline-none" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">City / Location (Italy) *</label>
+            <select value={cityOption} onChange={(e) => setCityOption(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm bg-white font-semibold focus:ring-2 focus:ring-[#E4B85C] focus:outline-none">
+              {ITALY_CITIES.map((c) => <option key={c} value={c}>{c === 'Bolzano' ? '★ Bolzano (Primary Hub)' : c}</option>)}
+            </select>
+          </div>
+          {cityOption === 'Other' && (
+            <div>
+              <label className="block text-xs font-bold uppercase text-[#101B31] mb-1">Enter City *</label>
+              <input type="text" required value={customCity} onChange={(e) => setCustomCity(e.target.value)} placeholder="e.g. Milan, Padua..." className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#E4B85C] focus:outline-none" />
+            </div>
+          )}
+
+          <button type="submit" disabled={submitting} className="w-full py-3.5 rounded-xl bg-[#101B31] hover:bg-[#1A2B4C] disabled:opacity-60 text-[#E4B85C] font-extrabold text-base shadow-md transition cursor-pointer">
+            {submitting ? 'Submitting...' : 'Submit Registration'}
+          </button>
+        </form>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // VIEW: PLAYER DIRECTORY (eFootball-Style Profile Cards)
+  // ============================================================================
+  const PlayersView = () => {
+    const [search, setSearch] = useState('');
+    const [cityFilter, setCityFilter] = useState('All');
+
+    const cities = ['All', 'Bolzano', ...Array.from(new Set(approvedPlayers.map((p) => p.city))).filter((c) => c !== 'Bolzano')];
+    const filtered = approvedPlayers.filter((p) => {
+      const q = search.toLowerCase();
+      const matchName = p.fullName.toLowerCase().includes(q) || (p.playerId || '').toLowerCase().includes(q);
+      const matchCity = cityFilter === 'All' || p.city === cityFilter;
+      return matchName && matchCity;
+    });
+
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Player Cards</span>
+            <h1 className="text-3xl font-black text-[#101B31]">Player Directory</h1>
+            <p className="text-slate-500 text-xs sm:text-sm">Approved players only. Click any card to view profile or update photo.</p>
+          </div>
+          <button onClick={() => navigate('register')} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#101B31] text-[#E4B85C] font-bold text-sm cursor-pointer">
+            <UserPlus className="w-4 h-4" /> Register
+          </button>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm mb-7 grid sm:grid-cols-3 gap-4">
+          <div className="sm:col-span-2 relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by player name or Player ID..." className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#E4B85C] focus:outline-none" />
+          </div>
+          <select value={cityFilter} onChange={(e) => setCityFilter(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-semibold">
+            {cities.map((c) => <option key={c} value={c}>{c === 'All' ? 'All Cities' : c}</option>)}
+          </select>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="bg-white rounded-3xl p-10 text-center border border-slate-200 text-slate-500 text-sm">
+            No approved players match your current filter.
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {filtered.map((p) => (
+              <div
+                key={p.id}
+                onClick={() => setSelectedPlayer(p)}
+                className="group relative bg-gradient-to-b from-[#101B31] via-[#152442] to-[#0D1628] text-white rounded-3xl p-5 border border-[#E4B85C]/30 hover:border-[#E4B85C] shadow-lg hover:-translate-y-1 transition-all cursor-pointer flex flex-col items-center text-center"
+              >
+                <div className="w-full flex items-center justify-between mb-2">
+                  <span className="font-mono text-[10px] font-bold text-[#E4B85C]">{p.playerId}</span>
+                  <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">Approved</span>
+                </div>
+                <PlayerAvatar player={p} size="lg" />
+                <h3 className="font-black text-lg mt-3 group-hover:text-[#E4B85C] transition">{p.fullName}</h3>
+                <div className="text-xs text-slate-300 mt-1 flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#E4B85C]" /> {p.city}</div>
+                <div className="w-full mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
+                  <span>Born {p.birthYear}</span>
+                  <span className="text-[#E4B85C] font-bold">View Card →</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // VIEW: TEAM SELECTION PAGE (eFootball-Style Directory + Owner Upcoming Matches)
+  // ============================================================================
+  const TeamsView = () => {
+    const [cityFilter, setCityFilter] = useState('All');
+    const [ownerFilterId, setOwnerFilterId] = useState('');
+
+    const cities = ['All', 'Bolzano', ...Array.from(new Set(approvedTeams.map((t) => t.city))).filter((c) => c !== 'Bolzano')];
+    const filtered = approvedTeams.filter((t) => cityFilter === 'All' || t.city === cityFilter);
+
+    const ownedTeams = ownerFilterId
+      ? teams.filter((t) => t.ownerId === ownerFilterId)
+      : [];
+    const ownerUpcomingMatches = ownerFilterId
+      ? matches.filter(
+          (m) =>
+            m.status === 'Upcoming' &&
+            ownedTeams.some((ot) => ot.id === m.teamAId || ot.id === m.teamBId)
+        )
+      : [];
+
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">eFootball Club Mode</span>
+            <h1 className="text-3xl font-black text-[#101B31]">Team Selection</h1>
+            <p className="text-slate-500 text-xs sm:text-sm">Select a club to view its full roster or request to join. Create your own squad in seconds.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <select value={cityFilter} onChange={(e) => setCityFilter(e.target.value)} className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-semibold">
+              {cities.map((c) => <option key={c} value={c}>{c === 'All' ? 'All Cities' : c}</option>)}
+            </select>
+            <button onClick={() => setShowCreateTeam(true)} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E4B85C] hover:bg-[#d6a746] text-[#101B31] font-extrabold text-sm shadow-md cursor-pointer">
+              <Plus className="w-4 h-4" /> Create Team
+            </button>
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filtered.map((t) => {
+            const members = (t.memberIds || []).map(getPublicPlayerById).filter(Boolean);
+            return (
+              <div
+                key={t.id}
+                onClick={() => setSelectedTeam(t)}
+                className="group bg-gradient-to-br from-[#101B31] via-[#152442] to-[#0D1628] text-white rounded-3xl p-6 border border-[#E4B85C]/30 hover:border-[#E4B85C] shadow-xl hover:-translate-y-1 transition-all cursor-pointer flex flex-col"
+              >
+                <div className="flex items-center gap-4">
+                  <TeamLogo team={t} size="lg" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#E4B85C]">{t.city}</div>
+                    <h3 className="text-xl font-black truncate group-hover:text-[#E4B85C] transition">{t.name}</h3>
+                    <div className="text-xs text-slate-300 mt-1">Owner: <span className="font-bold text-white">{t.ownerName}</span></div>
+                  </div>
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
+                  <div className="flex -space-x-2">
+                    {members.slice(0, 5).map((m) => (
+                      <PlayerAvatar key={m.id} player={m} size="xs" />
+                    ))}
+                    {members.length === 0 && <span className="text-xs text-slate-400">No members yet</span>}
+                  </div>
+                  <span className="text-xs font-extrabold text-[#E4B85C] bg-[#E4B85C]/15 px-3 py-1 rounded-full">
+                    {members.length} Players
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Team Owner Upcoming Matches Lookup */}
+        <div className="mt-12 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+            <div>
+              <h2 className="text-lg font-black text-[#101B31]">Team Owner Match Tracker</h2>
+              <p className="text-xs text-slate-500">Select a team owner/captain to view upcoming fixtures for their club.</p>
+            </div>
+            <select
+              value={ownerFilterId}
+              onChange={(e) => setOwnerFilterId(e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+            >
+              <option value="">Select Team Owner...</option>
+              {approvedPlayers.map((p) => (
+                <option key={p.id} value={p.id}>{p.fullName} ({p.city})</option>
+              ))}
+            </select>
+          </div>
+          {ownerFilterId && (
+            ownerUpcomingMatches.length > 0 ? (
+              <div className="grid md:grid-cols-2 gap-4 mt-4">
+                {ownerUpcomingMatches.map((m) => <MatchCard key={m.id} match={m} />)}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 py-2">No upcoming matches scheduled for this owner&apos;s club right now.</p>
+            )
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // VIEW: MATCH SCHEDULE
+  // ============================================================================
+  const MatchesView = () => {
+    const [filter, setFilter] = useState('All'); // All | Upcoming | Completed
+    const filtered = matches.filter((m) => filter === 'All' || m.status === filter);
+
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Fixtures & Results</span>
+            <h1 className="text-3xl font-black text-[#101B31]">Match Schedule</h1>
+          </div>
+          <div className="flex gap-2">
+            {['All', 'Upcoming', 'Completed'].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setFilter(tab)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${filter === tab ? 'bg-[#101B31] text-[#E4B85C]' : 'bg-white text-slate-600 border border-slate-200'}`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          {filtered.map((m) => <MatchCard key={m.id} match={m} />)}
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // VIEW: ADMIN CONTROL DASHBOARD (Full Edit, Roster & Match Management)
+  // ============================================================================
+  const AdminView = () => {
+    const [tab, setTab] = useState('players'); // players | teams | matches
+    const [email, setEmail] = useState('admin@byso-italy.org');
+    const [password, setPassword] = useState('admin123');
+    const [loginError, setLoginError] = useState('');
+    const [search, setSearch] = useState('');
+    const [cityFilter, setCityFilter] = useState('All');
+
+    // Editing states
+    const [editingPlayerId, setEditingPlayerId] = useState(null);
+    const [playerDraft, setPlayerDraft] = useState({ fullName: '', dob: '', contact: '', city: '' });
+
+    const [editingTeamId, setEditingTeamId] = useState(null);
+    const [teamDraft, setTeamDraft] = useState({ name: '', city: '', ownerId: '', memberIds: [], logoUrl: '' });
+
+    const [editingMatchId, setEditingMatchId] = useState(null);
+    const [matchDraft, setMatchDraft] = useState({ teamAId: '', teamBId: '', date: '', time: '', venue: '', status: 'Upcoming', scoreA: '', scoreB: '' });
+
+    const [newMatch, setNewMatch] = useState({
+      teamAId: teams[0]?.id || '',
+      teamBId: teams[1]?.id || '',
+      date: '2027-01-10',
+      time: '15:00',
+      venue: 'Campo Druso, Bolzano',
+    });
+
+    if (!isAdminAuth) {
+      const handleLogin = (e) => {
+        e.preventDefault();
+        if (!email.trim() || password.length < 4) {
+          setLoginError('Please enter a valid admin email and password.');
+          return;
+        }
+        setLoginError('');
+        setIsAdminAuth(true);
+        showToast('Signed in to Admin Dashboard.');
+      };
+
+      return (
+        <div className="max-w-md mx-auto px-4 py-16">
+          <div className="bg-white rounded-3xl p-8 shadow-lg border border-slate-200">
+            <div className="text-center mb-6">
+              <div className="w-14 h-14 rounded-2xl bg-[#101B31] text-[#E4B85C] flex items-center justify-center mx-auto mb-3"><Lock className="w-7 h-7" /></div>
+              <h1 className="text-2xl font-black text-[#101B31]">Admin Control</h1>
+              <p className="text-xs text-slate-500 mt-1">Sign in to manage players, teams & matches</p>
+            </div>
+            {loginError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {loginError}
+              </div>
+            )}
+            <form onSubmit={handleLogin} className="space-y-4">
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              <button type="submit" className="w-full py-3 rounded-xl bg-[#101B31] text-[#E4B85C] font-extrabold text-sm cursor-pointer">Sign In</button>
+              <p className="text-[11px] text-center text-slate-400">Demo credentials pre-filled for preview.</p>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    const startEditPlayer = (p) => {
+      setEditingPlayerId(p.id);
+      setPlayerDraft({ fullName: p.fullName, dob: p.dob || '', contact: p.contact || '', city: p.city || 'Bolzano' });
+    };
+
+    const saveEditPlayer = async (id) => {
+      await patchPlayer(id, playerDraft);
+      setEditingPlayerId(null);
+      showToast('Player details updated.');
+    };
+
+    const startEditTeam = (t) => {
+      setEditingTeamId(t.id);
+      setTeamDraft({
+        name: t.name,
+        city: t.city,
+        ownerId: t.ownerId || '',
+        memberIds: t.memberIds || [],
+        logoUrl: t.logoUrl || '',
+      });
+    };
+
+    const saveEditTeam = async (id) => {
+      const owner = players.find((p) => p.id === teamDraft.ownerId);
+      const nextMembers = Array.from(new Set([...(teamDraft.memberIds || []), teamDraft.ownerId].filter(Boolean)));
+      await patchTeam(id, {
+        name: teamDraft.name.trim(),
+        city: teamDraft.city,
+        ownerId: teamDraft.ownerId,
+        ownerName: owner?.fullName || 'Team Captain',
+        memberIds: nextMembers,
+        logoUrl: teamDraft.logoUrl,
+      });
+      setEditingTeamId(null);
+      showToast('Team updated.');
+    };
+
+    const handleAddMatch = async (e) => {
+      e.preventDefault();
+      if (!newMatch.teamAId || !newMatch.teamBId || newMatch.teamAId === newMatch.teamBId) {
+        showToast('Please select two different teams.', 'error');
+        return;
+      }
+      await saveMatch({
+        id: `m_${Date.now()}`,
+        ...newMatch,
+        status: 'Upcoming',
+        scoreA: '',
+        scoreB: '',
+      });
+      showToast('Match scheduled successfully!');
+    };
+
+    const startEditMatch = (m) => {
+      setEditingMatchId(m.id);
+      setMatchDraft({
+        teamAId: m.teamAId,
+        teamBId: m.teamBId,
+        date: m.date,
+        time: m.time,
+        venue: m.venue,
+        status: m.status,
+        scoreA: m.scoreA || '',
+        scoreB: m.scoreB || '',
+      });
+    };
+
+    const saveEditMatch = async (id) => {
+      await patchMatch(id, matchDraft);
+      setEditingMatchId(null);
+      showToast('Match updated.');
+    };
+
+    const adminCities = ['All', ...Array.from(new Set(players.map((p) => p.city))).filter(Boolean)];
+    const filteredAdminPlayers = players.filter((p) => {
+      const q = search.toLowerCase();
+      const matchSearch = p.fullName.toLowerCase().includes(q) || (p.playerId || '').toLowerCase().includes(q);
+      const matchCity = cityFilter === 'All' || p.city === cityFilter;
+      return matchSearch && matchCity;
+    });
+
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-[#C99B3B]">Control Center</span>
+            <h1 className="text-3xl font-black text-[#101B31]">Admin Dashboard</h1>
+          </div>
+          <button onClick={() => setIsAdminAuth(false)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-200 text-[#101B31] text-xs font-bold cursor-pointer">
+            <LogOut className="w-4 h-4" /> Sign Out
+          </button>
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200">
+            <div className="text-2xl font-black text-[#101B31]">{players.length}</div>
+            <div className="text-[11px] font-bold uppercase text-slate-500">Total Players</div>
+          </div>
+          <div className="bg-white rounded-2xl p-4 border border-slate-200">
+            <div className="text-2xl font-black text-amber-600">{players.filter((p) => p.status === 'Pending').length}</div>
+            <div className="text-[11px] font-bold uppercase text-slate-500">Pending Approvals</div>
+          </div>
+          <div className="bg-white rounded-2xl p-4 border border-slate-200">
+            <div className="text-2xl font-black text-[#101B31]">{teams.length}</div>
+            <div className="text-[11px] font-bold uppercase text-slate-500">Total Teams</div>
+          </div>
+          <div className="bg-white rounded-2xl p-4 border border-slate-200">
+            <div className="text-2xl font-black text-[#C99B3B]">{matches.length}</div>
+            <div className="text-[11px] font-bold uppercase text-slate-500">Scheduled Matches</div>
+          </div>
+        </div>
+
+        <div className="flex gap-2 mb-6">
+          {[
+            { id: 'players', label: `Players (${players.length})` },
+            { id: 'teams', label: `Teams (${teams.length})` },
+            { id: 'matches', label: `Matches (${matches.length})` },
+          ].map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)} className={`px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${tab === t.id ? 'bg-[#101B31] text-[#E4B85C]' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* ADMIN: PLAYERS TAB */}
+        {tab === 'players' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row gap-3 justify-between">
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search players by name or ID..." className="w-full sm:w-72 px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+              <select value={cityFilter} onChange={(e) => setCityFilter(e.target.value)} className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white font-semibold">
+                {adminCities.map((c) => <option key={c} value={c}>{c === 'All' ? 'All Cities' : c}</option>)}
+              </select>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#101B31] text-white text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Player</th>
+                    <th className="px-4 py-3">ID</th>
+                    <th className="px-4 py-3">DOB (Private)</th>
+                    <th className="px-4 py-3">Contact (Private)</th>
+                    <th className="px-4 py-3">City</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredAdminPlayers.map((p) => {
+                    const isEditing = editingPlayerId === p.id;
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-bold text-[#101B31]">
+                          {isEditing ? (
+                            <input value={playerDraft.fullName} onChange={(e) => setPlayerDraft({ ...playerDraft, fullName: e.target.value })} className="px-2 py-1 border rounded text-xs w-36" />
+                          ) : (
+                            <div className="flex items-center gap-2.5"><PlayerAvatar player={p} size="xs" /> {p.fullName}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-[#C99B3B] font-bold">{p.playerId}</td>
+                        <td className="px-4 py-3 text-xs">
+                          {isEditing ? <input type="date" value={playerDraft.dob} onChange={(e) => setPlayerDraft({ ...playerDraft, dob: e.target.value })} className="px-2 py-1 border rounded text-xs" /> : p.dob}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-mono">
+                          {isEditing ? <input value={playerDraft.contact} onChange={(e) => setPlayerDraft({ ...playerDraft, contact: e.target.value })} className="px-2 py-1 border rounded text-xs w-32" /> : p.contact}
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          {isEditing ? <input value={playerDraft.city} onChange={(e) => setPlayerDraft({ ...playerDraft, city: e.target.value })} className="px-2 py-1 border rounded text-xs w-24" /> : p.city}
+                        </td>
+                        <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                          {isEditing ? (
+                            <>
+                              <button onClick={() => saveEditPlayer(p.id)} className="px-2 py-1 rounded-lg bg-[#101B31] text-[#E4B85C] text-xs font-bold cursor-pointer"><Save className="w-3.5 h-3.5 inline" /></button>
+                              <button onClick={() => setEditingPlayerId(null)} className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"><X className="w-3.5 h-3.5 inline" /></button>
+                            </>
+                          ) : (
+                            <>
+                              <button onClick={() => startEditPlayer(p)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="Edit"><Edit3 className="w-3.5 h-3.5" /></button>
+                              {p.status !== 'Approved' && (
+                                <button onClick={() => { patchPlayer(p.id, { status: 'Approved' }); showToast('Player approved.'); }} className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 cursor-pointer" title="Approve"><Check className="w-3.5 h-3.5" /></button>
+                              )}
+                              {p.status !== 'Rejected' && (
+                                <button onClick={() => { patchPlayer(p.id, { status: 'Rejected' }); showToast('Player rejected.'); }} className="p-1.5 rounded-lg bg-amber-50 text-amber-700 cursor-pointer" title="Reject"><XCircle className="w-3.5 h-3.5" /></button>
+                              )}
+                              <button onClick={() => { removePlayer(p.id); showToast('Player deleted.'); }} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ADMIN: TEAMS TAB */}
+        {tab === 'teams' && (
+          <div className="space-y-4">
+            {editingTeamId && (
+              <div className="bg-white rounded-2xl p-5 border border-[#E4B85C] shadow-md space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-black text-sm text-[#101B31]">Edit Team & Roster</h3>
+                  <button onClick={() => setEditingTeamId(null)} className="text-xs text-slate-500 cursor-pointer">Cancel</button>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <input value={teamDraft.name} onChange={(e) => setTeamDraft({ ...teamDraft, name: e.target.value })} placeholder="Team Name" className="px-3 py-2 rounded-xl border text-xs" />
+                  <input value={teamDraft.city} onChange={(e) => setTeamDraft({ ...teamDraft, city: e.target.value })} placeholder="City" className="px-3 py-2 rounded-xl border text-xs" />
+                  <select value={teamDraft.ownerId} onChange={(e) => setTeamDraft({ ...teamDraft, ownerId: e.target.value })} className="px-3 py-2 rounded-xl border text-xs bg-white">
+                    {players.map((p) => <option key={p.id} value={p.id}>Owner: {p.fullName}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-slate-500 mb-1.5">Roster Members (click to toggle)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {players.map((pl) => {
+                      const active = (teamDraft.memberIds || []).includes(pl.id);
+                      return (
+                        <button
+                          type="button"
+                          key={pl.id}
+                          onClick={() =>
+                            setTeamDraft((prev) => ({
+                              ...prev,
+                              memberIds: active
+                                ? prev.memberIds.filter((x) => x !== pl.id)
+                                : [...(prev.memberIds || []), pl.id],
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded-full text-xs font-bold cursor-pointer ${active ? 'bg-[#101B31] text-[#E4B85C]' : 'bg-slate-100 text-slate-600'}`}
+                        >
+                          {pl.fullName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <button onClick={() => saveEditTeam(editingTeamId)} className="px-4 py-2 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-xs cursor-pointer">
+                  Save Team Changes
+                </button>
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#101B31] text-white text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Team</th>
+                    <th className="px-4 py-3">City</th>
+                    <th className="px-4 py-3">Owner</th>
+                    <th className="px-4 py-3">Members</th>
+                    <th className="px-4 py-3">Join Requests</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {teams.map((t) => (
+                    <tr key={t.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 flex items-center gap-2.5 font-bold text-[#101B31]">
+                        <TeamLogo team={t} size="sm" /> {t.name}
+                      </td>
+                      <td className="px-4 py-3 text-xs">{t.city}</td>
+                      <td className="px-4 py-3 text-xs font-semibold">{t.ownerName}</td>
+                      <td className="px-4 py-3 text-xs font-bold">{t.memberIds?.length || 0}</td>
+                      <td className="px-4 py-3 text-xs">
+                        {(t.joinRequests || []).length > 0 ? (
+                          <div className="space-y-1">
+                            {t.joinRequests.map((pid) => {
+                              const pl = players.find((x) => x.id === pid);
+                              return (
+                                <div key={pid} className="flex items-center gap-1">
+                                  <span>{pl?.fullName || pid}</span>
+                                  <button
+                                    onClick={() => {
+                                      patchTeam(t.id, {
+                                        memberIds: Array.from(new Set([...(t.memberIds || []), pid])),
+                                        joinRequests: (t.joinRequests || []).filter((x) => x !== pid),
+                                      });
+                                      showToast('Join request approved.');
+                                    }}
+                                    className="px-1.5 py-0.5 bg-emerald-600 text-white rounded text-[10px] cursor-pointer"
+                                  >
+                                    Accept
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : <span className="text-slate-400">None</span>}
+                      </td>
+                      <td className="px-4 py-3"><StatusBadge status={t.status} /></td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        <button onClick={() => startEditTeam(t)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="Edit Team"><Edit3 className="w-3.5 h-3.5" /></button>
+                        {t.status !== 'Approved' && (
+                          <button onClick={() => { patchTeam(t.id, { status: 'Approved' }); showToast('Team approved.'); }} className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 cursor-pointer" title="Approve Team"><Check className="w-3.5 h-3.5" /></button>
+                        )}
+                        <button onClick={() => { removeTeam(t.id); showToast('Team deleted.'); }} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Delete Team"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ADMIN: MATCHES TAB */}
+        {tab === 'matches' && (
+          <div className="space-y-6">
+            <form onSubmit={handleAddMatch} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm grid sm:grid-cols-6 gap-3 items-end">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Team A</label>
+                <select value={newMatch.teamAId} onChange={(e) => setNewMatch({ ...newMatch, teamAId: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                  {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Team B</label>
+                <select value={newMatch.teamBId} onChange={(e) => setNewMatch({ ...newMatch, teamBId: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                  {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Date</label>
+                <input type="date" value={newMatch.date} onChange={(e) => setNewMatch({ ...newMatch, date: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Time</label>
+                <input type="time" value={newMatch.time} onChange={(e) => setNewMatch({ ...newMatch, time: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Venue</label>
+                <input type="text" value={newMatch.venue} onChange={(e) => setNewMatch({ ...newMatch, venue: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              </div>
+              <button type="submit" className="py-2 rounded-xl bg-[#101B31] text-[#E4B85C] font-bold text-xs cursor-pointer">Schedule Match</button>
+            </form>
+
+            {editingMatchId && (
+              <div className="bg-white rounded-2xl p-5 border border-[#E4B85C] shadow-md space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-black text-sm text-[#101B31]">Edit Match Schedule & Result</h3>
+                  <button onClick={() => setEditingMatchId(null)} className="text-xs text-slate-500 cursor-pointer">Cancel</button>
+                </div>
+                <div className="grid sm:grid-cols-4 gap-3">
+                  <input type="date" value={matchDraft.date} onChange={(e) => setMatchDraft({ ...matchDraft, date: e.target.value })} className="px-3 py-2 rounded-xl border text-xs" />
+                  <input type="time" value={matchDraft.time} onChange={(e) => setMatchDraft({ ...matchDraft, time: e.target.value })} className="px-3 py-2 rounded-xl border text-xs" />
+                  <input value={matchDraft.venue} onChange={(e) => setMatchDraft({ ...matchDraft, venue: e.target.value })} placeholder="Venue" className="px-3 py-2 rounded-xl border text-xs" />
+                  <select value={matchDraft.status} onChange={(e) => setMatchDraft({ ...matchDraft, status: e.target.value })} className="px-3 py-2 rounded-xl border text-xs bg-white">
+                    <option value="Upcoming">Upcoming</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input type="number" min="0" value={matchDraft.scoreA} onChange={(e) => setMatchDraft({ ...matchDraft, scoreA: e.target.value })} placeholder="Team A Score" className="w-28 px-3 py-2 rounded-xl border text-xs" />
+                  <span className="font-bold">-</span>
+                  <input type="number" min="0" value={matchDraft.scoreB} onChange={(e) => setMatchDraft({ ...matchDraft, scoreB: e.target.value })} placeholder="Team B Score" className="w-28 px-3 py-2 rounded-xl border text-xs" />
+                  <button onClick={() => saveEditMatch(editingMatchId)} className="px-4 py-2 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-xs cursor-pointer">Save Match</button>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#101B31] text-white text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Matchup</th>
+                    <th className="px-4 py-3">Date & Time</th>
+                    <th className="px-4 py-3">Venue</th>
+                    <th className="px-4 py-3">Score</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {matches.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-3 font-bold text-[#101B31] text-xs">
+                        {getTeamById(m.teamAId)?.name} vs {getTeamById(m.teamBId)?.name}
+                      </td>
+                      <td className="px-4 py-3 text-xs">{m.date} • {m.time}</td>
+                      <td className="px-4 py-3 text-xs">{m.venue}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <div className="flex items-center gap-1">
+                          <input type="number" min="0" value={m.scoreA} onChange={(e) => patchMatch(m.id, { scoreA: e.target.value })} className="w-10 px-1 py-0.5 border rounded text-center text-xs" placeholder="-" />
+                          <span>:</span>
+                          <input type="number" min="0" value={m.scoreB} onChange={(e) => patchMatch(m.id, { scoreB: e.target.value })} className="w-10 px-1 py-0.5 border rounded text-center text-xs" placeholder="-" />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button onClick={() => patchMatch(m.id, { status: m.status === 'Completed' ? 'Upcoming' : 'Completed' })} className="cursor-pointer">
+                          <StatusBadge status={m.status} />
+                        </button>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        <button onClick={() => startEditMatch(m)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="Edit Match"><Edit3 className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => { removeMatch(m.id); showToast('Match deleted.'); }} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Delete Match"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // MODAL: CREATE TEAM (eFootball Style)
+  // ============================================================================
+  const CreateTeamModal = () => {
+    const [name, setName] = useState('');
+    const [city, setCity] = useState('Bolzano');
+    const [ownerId, setOwnerId] = useState(approvedPlayers[0]?.id || '');
+    const [crestPreset, setCrestPreset] = useState('shield-gold');
+    const [logoUrl, setLogoUrl] = useState('');
+    const [selectedMembers, setSelectedMembers] = useState([]);
+
+    const handleLogo = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const compressed = await compressImageFile(f, 320);
+        setLogoUrl(compressed);
+      } catch {
+        showToast('Could not load team logo.', 'error');
+      }
+    };
+
+    const toggleMember = (id) => {
+      setSelectedMembers((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+    };
+
+    const handleCreate = async (e) => {
+      e.preventDefault();
+      if (!name.trim()) return;
+      const owner = getPlayerById(ownerId);
+      const memberIds = Array.from(new Set([ownerId, ...selectedMembers].filter(Boolean)));
+      const newTeam = {
+        id: `t_${Date.now()}`,
+        name: name.trim(),
+        city,
+        ownerId,
+        ownerName: owner?.fullName || 'Team Captain',
+        logoUrl,
+        crestPreset,
+        memberIds,
+        joinRequests: [],
+        status: 'Approved', // Immediately visible in Team Selection
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      await saveTeam(newTeam);
+      setShowCreateTeam(false);
+      showToast(`${newTeam.name} created!`);
+    };
+
+    return (
+      <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="bg-[#101B31] text-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 border border-[#E4B85C]/40 shadow-2xl">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-xl font-black text-[#E4B85C] flex items-center gap-2"><Shield className="w-5 h-5" /> Create Your Team</h2>
+            <button onClick={() => setShowCreateTeam(false)} className="p-1.5 rounded-lg bg-white/10 cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div className="flex items-center gap-4">
+              <TeamLogo team={{ name: name || 'FC', logoUrl, crestPreset }} size="lg" />
+              <div className="space-y-2 flex-1">
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#E4B85C] text-[#101B31] text-xs font-extrabold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" /> Upload Logo
+                  <input type="file" accept="image/*" onChange={handleLogo} className="hidden" />
+                </label>
+                <div className="flex gap-2">
+                  {CREST_PRESETS.map((c) => (
+                    <button type="button" key={c.id} onClick={() => { setCrestPreset(c.id); setLogoUrl(''); }} className={`w-6 h-6 rounded-full border-2 cursor-pointer ${crestPreset === c.id && !logoUrl ? 'scale-110 border-white' : 'border-transparent'}`} style={{ backgroundColor: c.color }} title={c.label} />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Team Name (e.g. Bolzano Eagles FC)" className="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm text-white placeholder-slate-400" />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#E4B85C] mb-1">Home City</label>
+                <select value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2.5 rounded-xl bg-[#1A2B4C] border border-white/20 text-xs text-white">
+                  {ITALY_CITIES.filter((c) => c !== 'Other').map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#E4B85C] mb-1">Owner / Captain</label>
+                <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="w-full px-3 py-2.5 rounded-xl bg-[#1A2B4C] border border-white/20 text-xs text-white">
+                  {approvedPlayers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#E4B85C] mb-2">Invite / Add Players</label>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                {approvedPlayers.filter((p) => p.id !== ownerId).map((p) => (
+                  <label key={p.id} className="flex items-center justify-between bg-white/5 px-3 py-2 rounded-xl cursor-pointer hover:bg-white/10">
+                    <div className="flex items-center gap-2 text-xs">
+                      <PlayerAvatar player={p} size="xs" /> {p.fullName} <span className="text-slate-400">({p.city})</span>
+                    </div>
+                    <input type="checkbox" checked={selectedMembers.includes(p.id)} onChange={() => toggleMember(p.id)} className="accent-[#E4B85C]" />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <button type="submit" className="w-full py-3 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-sm cursor-pointer">
+              Create Team & Save Roster
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // MODAL: PLAYER PROFILE (with Photo Upload Update)
+  // ============================================================================
+  const PlayerModal = ({ player }) => {
+    const handleUpdatePhoto = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const compressed = await compressImageFile(f);
+        await patchPlayer(player.id, { photoUrl: compressed });
+        showToast('Profile photo updated!');
+      } catch {
+        showToast('Failed to update photo.', 'error');
+      }
+    };
+
+    const playerTeams = teams.filter((t) => (t.memberIds || []).includes(player.id));
+
+    return (
+      <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSelectedPlayer(null)}>
+        <div className="bg-gradient-to-b from-[#101B31] to-[#1A2B4C] text-white rounded-3xl max-w-sm w-full p-6 border border-[#E4B85C]/50 shadow-2xl text-center" onClick={(e) => e.stopPropagation()}>
+          <div className="flex justify-end">
+            <button onClick={() => setSelectedPlayer(null)} className="p-1.5 rounded-lg bg-white/10 cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+          <div className="relative inline-block">
+            <PlayerAvatar player={player} size="lg" />
+            <label className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#E4B85C] text-[#101B31] flex items-center justify-center cursor-pointer shadow">
+              <Camera className="w-3.5 h-3.5" />
+              <input type="file" accept="image/*" onChange={handleUpdatePhoto} className="hidden" />
+            </label>
+          </div>
+          <div className="font-mono text-xs font-bold text-[#E4B85C] mt-3">{player.playerId}</div>
+          <h2 className="text-2xl font-black mt-0.5">{player.fullName}</h2>
+          <p className="text-xs text-slate-300 mt-1">{player.city} • Born {getBirthYear(player.dob)}</p>
+          <div className="mt-4 bg-white/5 rounded-2xl p-3 text-xs">
+            <div className="text-[#E4B85C] font-bold uppercase text-[10px] mb-1">Registered Clubs</div>
+            {playerTeams.length ? playerTeams.map((t) => <div key={t.id} className="font-semibold">{t.name}</div>) : <span className="text-slate-400">Free Agent</span>}
+          </div>
+          <p className="text-[10px] text-slate-400 mt-4">Full DOB and contact number are strictly private.</p>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // MODAL: TEAM PROFILE & ROSTER (with Request to Join)
+  // ============================================================================
+  const TeamModal = ({ team }) => {
+    const [joinPlayerId, setJoinPlayerId] = useState(approvedPlayers[0]?.id || '');
+    const members = (team.memberIds || []).map(getPlayerById).filter(Boolean);
+
+    const handleRequestJoin = async () => {
+      if (!joinPlayerId) return;
+      if ((team.memberIds || []).includes(joinPlayerId)) {
+        showToast('Player is already in this team.', 'error');
+        return;
+      }
+      const nextReqs = Array.from(new Set([...(team.joinRequests || []), joinPlayerId]));
+      await patchTeam(team.id, { joinRequests: nextReqs });
+      showToast('Join request sent to Team Owner / Admin!');
+    };
+
+    return (
+      <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSelectedTeam(null)}>
+        <div className="bg-[#101B31] text-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 border border-[#E4B85C]/50 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-4">
+              <TeamLogo team={team} size="lg" />
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#E4B85C]">{team.city}</span>
+                <h2 className="text-2xl font-black">{team.name}</h2>
+                <div className="text-xs text-slate-300">Owner: <span className="font-bold text-white">{team.ownerName}</span></div>
+              </div>
+            </div>
+            <button onClick={() => setSelectedTeam(null)} className="p-1.5 rounded-lg bg-white/10 cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+
+          <div className="mt-6">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#E4B85C] mb-3">Full Squad Roster ({members.length})</h3>
+            <div className="space-y-2">
+              {members.map((m) => (
+                <div key={m.id} className="flex items-center justify-between bg-white/5 border border-white/10 rounded-xl p-2.5">
+                  <div className="flex items-center gap-3">
+                    <PlayerAvatar player={m} size="sm" />
+                    <div>
+                      <div className="text-sm font-bold flex items-center gap-1.5">
+                        {m.fullName}
+                        {m.id === team.ownerId && <span className="text-[9px] bg-[#E4B85C] text-[#101B31] px-1.5 py-0.5 rounded font-black">CAPTAIN</span>}
+                      </div>
+                      <div className="text-[11px] text-slate-400">{m.playerId} • {m.city}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row gap-2">
+            <select value={joinPlayerId} onChange={(e) => setJoinPlayerId(e.target.value)} className="flex-1 px-3 py-2.5 rounded-xl bg-[#1A2B4C] border border-white/20 text-xs text-white">
+              {approvedPlayers.map((p) => <option key={p.id} value={p.id}>{p.fullName} ({p.city})</option>)}
+            </select>
+            <button onClick={handleRequestJoin} className="px-5 py-2.5 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-xs cursor-pointer">
+              Request to Join
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // MODAL: MATCH DETAILS (Side-by-Side Rosters)
+  // ============================================================================
+  const MatchModal = ({ match }) => {
+    const teamA = getTeamById(match.teamAId);
+    const teamB = getTeamById(match.teamBId);
+    if (!teamA || !teamB) return null;
+    const rosterA = (teamA.memberIds || []).map(getPlayerById).filter(Boolean);
+    const rosterB = (teamB.memberIds || []).map(getPlayerById).filter(Boolean);
+
+    return (
+      <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSelectedMatch(null)}>
+        <div className="bg-gradient-to-b from-[#101B31] to-[#0D1628] text-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 border border-[#E4B85C]/50 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-between mb-4">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#E4B85C]">{match.status} Match</span>
+            <button onClick={() => setSelectedMatch(null)} className="p-1.5 rounded-lg bg-white/10 cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+
+          <div className="grid grid-cols-11 items-center gap-3 bg-white/5 rounded-2xl p-5 border border-white/10">
+            <div className="col-span-4 flex flex-col items-center text-center gap-2">
+              <TeamLogo team={teamA} size="xl" />
+              <div className="font-black text-base">{teamA.name}</div>
+            </div>
+            <div className="col-span-3 text-center">
+              {match.status === 'Completed' ? (
+                <div className="text-4xl font-black text-[#E4B85C]">{match.scoreA} - {match.scoreB}</div>
+              ) : (
+                <div className="w-12 h-12 mx-auto rounded-full bg-[#E4B85C] text-[#101B31] font-black flex items-center justify-center">VS</div>
+              )}
+              <div className="text-[11px] text-slate-300 mt-2">{match.date}<br />{match.time}</div>
+            </div>
+            <div className="col-span-4 flex flex-col items-center text-center gap-2">
+              <TeamLogo team={teamB} size="xl" />
+              <div className="font-black text-base">{teamB.name}</div>
+            </div>
+          </div>
+
+          <div className="text-center text-xs text-slate-300 mt-3 flex items-center justify-center gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-[#E4B85C]" /> {match.venue}
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4 mt-6">
+            <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
+              <h4 className="text-xs font-extrabold uppercase text-[#E4B85C] mb-3">{teamA.name} Roster</h4>
+              <div className="space-y-2">
+                {rosterA.map((p) => (
+                  <div key={p.id} className="flex items-center gap-2 text-xs">
+                    <PlayerAvatar player={p} size="xs" /> <span className="font-semibold">{p.fullName}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
+              <h4 className="text-xs font-extrabold uppercase text-[#E4B85C] mb-3">{teamB.name} Roster</h4>
+              <div className="space-y-2">
+                {rosterB.map((p) => (
+                  <div key={p.id} className="flex items-center gap-2 text-xs">
+                    <PlayerAvatar player={p} size="xs" /> <span className="font-semibold">{p.fullName}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // APP SHELL
+  // ============================================================================
+  // MODAL: SEO & GOOGLE CLOUD RUN READINESS PACK
+  // ============================================================================
+  const LaunchReadinessModal = () => {
+    const snippets = {
+      cloudrun: SEO_AND_DEPLOY_DOCS.gcloudCmd,
+      dockerfile: SEO_AND_DEPLOY_DOCS.dockerfile,
+      meta: SEO_AND_DEPLOY_DOCS.meta,
+      sitemap: SEO_AND_DEPLOY_DOCS.sitemapXml,
+      robots: SEO_AND_DEPLOY_DOCS.robotsTxt,
+    };
+
+    const copySnippet = () => {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(snippets[launchTab] || '').then(() => {
+          showToast('Copied to clipboard.');
+        }).catch(() => {});
+      }
+    };
+
+    return (
+      <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowLaunchModal(false)}>
+        <div className="bg-[#101B31] text-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 border border-[#E4B85C]/50 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Globe className="w-5 h-5 text-[#E4B85C]" />
+              <h2 className="text-lg font-black text-[#E4B85C]">SEO & Google Cloud Run Readiness</h2>
+            </div>
+            <button onClick={() => setShowLaunchModal(false)} className="p-1.5 rounded-lg bg-white/10 cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+
+          <p className="text-xs text-slate-300 leading-relaxed">
+            App code, privacy sanitization, error boundaries, and SEO/Cloud Run templates are prepared below. Public Cloud Run deployment requires your Google Cloud project selection, active billing, and CLI/console authorization—no live deployment is claimed without your execution.
+          </p>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'cloudrun', label: 'gcloud deploy' },
+              { id: 'dockerfile', label: 'Dockerfile' },
+              { id: 'meta', label: 'Meta Tags' },
+              { id: 'sitemap', label: 'sitemap.xml' },
+              { id: 'robots', label: 'robots.txt' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setLaunchTab(item.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${launchTab === item.id ? 'bg-[#E4B85C] text-[#101B31]' : 'bg-white/10 text-slate-200'}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <pre className="bg-[#0A1120] border border-white/10 rounded-2xl p-4 text-[11px] text-emerald-300 overflow-x-auto leading-relaxed">
+            {snippets[launchTab]}
+          </pre>
+
+          <div className="flex justify-end gap-2">
+            <button onClick={copySnippet} className="px-4 py-2 rounded-xl bg-[#E4B85C] text-[#101B31] font-extrabold text-xs cursor-pointer">
+              Copy Snippet
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================================================
+  // APP SHELL
+  // ============================================================================
+  return (
+    <AppErrorBoundary>
+      <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-slate-900 font-sans">
+        <header className="sticky top-0 z-40 bg-[#101B31] text-white border-b border-[#E4B85C]/25 shadow-md">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <button onClick={() => navigate('home')} className="flex items-center gap-2.5 cursor-pointer">
+              <BysoCrest className="w-9 h-10" />
+              <div className="text-left leading-tight">
+                <div className="font-black text-base tracking-wider">BYSO</div>
+                <div className="text-[10px] text-[#E4B85C] font-semibold uppercase tracking-widest">Italy • Bolzano</div>
+              </div>
+            </button>
+
+            <nav className="hidden md:flex items-center gap-1">
+              {navLinks.map((link) => (
+                <button key={link.id} onClick={() => navigate(link.id)} className={`px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${page === link.id ? 'bg-[#E4B85C] text-[#101B31]' : 'text-slate-200 hover:bg-white/10'}`}>
+                  {link.label}
+                </button>
+              ))}
+            </nav>
+
+            <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="md:hidden p-2 rounded-xl bg-white/10 cursor-pointer" aria-label="Toggle Menu">
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+
+          {mobileMenuOpen && (
+            <div className="md:hidden bg-[#101B31] border-t border-white/10 px-4 py-3 space-y-1">
+              {navLinks.map((link) => (
+                <button key={link.id} onClick={() => navigate(link.id)} className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold ${page === link.id ? 'bg-[#E4B85C] text-[#101B31]' : 'text-slate-200 hover:bg-white/10'}`}>
+                  {link.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+
+        {!authReady && (
+          <div className="bg-[#101B31] text-[#E4B85C] text-xs font-bold text-center py-1.5">
+            Connecting secure session...
+          </div>
+        )}
+
+        {dbError && (
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-semibold px-4 py-2 text-center">
+            {dbError}
+          </div>
+        )}
+
+        <main className="flex-1">
+          {page === 'home' && <HomeView />}
+          {page === 'players' && <PlayersView />}
+          {page === 'teams' && <TeamsView />}
+          {page === 'matches' && <MatchesView />}
+          {page === 'register' && <RegisterView />}
+          {page === 'contact' && <ContactView />}
+          {page === 'admin' && <AdminView />}
+        </main>
+
+        <footer className="bg-[#101B31] text-slate-400 border-t border-[#E4B85C]/25 py-8 text-center text-xs">
+          <div className="max-w-6xl mx-auto px-4 space-y-2">
+            <div className="text-white font-bold text-sm">{BRAND.name} (Italy)</div>
+            <div className="text-[#E4B85C] font-semibold">{BRAND.tagline}</div>
+            <div className="flex flex-wrap justify-center gap-4 pt-1">
+              <button onClick={() => navigate('contact')} className="hover:text-white cursor-pointer">Contact</button>
+              <button onClick={() => navigate('admin')} className="hover:text-white cursor-pointer">Admin Login</button>
+              <button onClick={() => setShowLaunchModal(true)} className="text-[#E4B85C] hover:underline font-bold cursor-pointer">
+                SEO & Cloud Run Readiness
+              </button>
+            </div>
+            <div className="pt-1">© {new Date().getFullYear()} BYSO Italy • Bolzano Hub. Demo data seeded for preview.</div>
+          </div>
+        </footer>
+
+        {showCreateTeam && <CreateTeamModal />}
+        {selectedPlayer && <PlayerModal player={selectedPlayer} />}
+        {selectedTeam && <TeamModal team={selectedTeam} />}
+        {selectedMatch && <MatchModal match={selectedMatch} />}
+        {showLaunchModal && <LaunchReadinessModal />}
+
+        {toast && (
+          <div className="fixed bottom-5 right-5 z-50 bg-[#101B31] text-white border border-[#E4B85C] px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 text-xs sm:text-sm font-bold">
+            <CheckCircle2 className="w-4 h-4 text-[#E4B85C] shrink-0" />
+            {toast.msg}
+          </div>
+        )}
+      </div>
+    </AppErrorBoundary>
+  );
+}
